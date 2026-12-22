@@ -42,12 +42,13 @@ enum eNodFormats
 // Proper node graph version
 #define NOD_SUPPORTED_VESION		16
 
-// PS2 extra bytes in CNode structure (took those from PS2's c0a0.nod)
-#define PS2_CN_EXTRA1	0x00000000
-#define PS2_CN_EXTRA2	0x00000807
+// PS2 extra fields in CNode structure (region at +0x54 before hintyaw at +0x58)
+#define PS2_CN_REGION	0x00000000
+#define PS2_CN_PAD		0x00000807
 
 // Sizes of structures inside node file
 #define SZ_CGRAPH		8396
+#define SZ_CNODE_COMMON	84
 #define SZ_PC_CNODE		88
 #define SZ_PS2_CNODE	96
 #define SZ_CLINK		24
@@ -84,15 +85,17 @@ struct sCGraph
 #pragma pack(1)				// Fix unwanted 0x00 bytes in structure
 struct sCNode_PC
 {
-	uchar SomeData[SZ_PC_CNODE];
+	uchar CommonData[SZ_CNODE_COMMON];
+	float HintYaw;
 };
 
 #pragma pack(1)				// Fix unwanted 0x00 bytes in structure
 struct sCNode_PS2
 {
-	sCNode_PC CNode;
-	ulong ExtraField1;
-	ulong ExtraField2;
+	uchar CommonData[SZ_CNODE_COMMON];
+	int Region;
+	float HintYaw;
+	ulong Pad;
 };
 
 #pragma pack(1)				// Fix unwanted 0x00 bytes in structure
@@ -121,7 +124,7 @@ struct sNodeGraph
 	void Init()
 	{
 		// Clear memory
-		memset(this, 0x00, sizeof(this));
+		memset(this, 0x00, sizeof(*this));
 
 		// Initialize pointers
 		CNodes = NULL;
@@ -234,8 +237,9 @@ struct sNodeGraph
 				FileReadBlock(ptrFile, &CNodes[i], Pointer, sizeof(sCNode_PC));
 				Pointer += sizeof(sCNode_PC);
 
-				CNodes[i].ExtraField1 = PS2_CN_EXTRA1;
-				CNodes[i].ExtraField2 = PS2_CN_EXTRA2;
+				memcpy(&CNodes[i].HintYaw, &CNodes[i].Region, sizeof(float));
+				CNodes[i].Region = PS2_CN_REGION;
+				CNodes[i].Pad = PS2_CN_PAD;
 			}
 		}
 
@@ -272,8 +276,9 @@ struct sNodeGraph
 			// Convert to PC format on the fly
 			for (int i = 0; i < CGraph.NodeCount; i++)
 			{
-				FileWriteBlock(ptrFile, &CNodes[i], sizeof(sCNode_PC));
-				Pointer += sizeof(sCNode_PS2);
+				FileWriteBlock(ptrFile, &CNodes[i].CommonData, sizeof(CNodes[i].CommonData));
+				FileWriteBlock(ptrFile, &CNodes[i].HintYaw, sizeof(CNodes[i].HintYaw));
+				Pointer += sizeof(sCNode_PC);
 			}
 		}
 		else
